@@ -75,6 +75,20 @@ def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", i
     obs_coords = [np.array(obs.shape.coords) for obs in obstacles]
     # 轨迹转为steer/speed（纯几何反解）
     steer_list, speed_physical_list, speed_relative_list = extract_steer_speed_from_path(path, start, WHEEL_BASE, STEP_LENGTH)
+    # === 计算每个轨迹点的雷达观测 ===
+    try:
+        from env.lidar_simulator import LidarSimlator
+    except ImportError:
+        from env.lidar_simulator import LidarSimlator
+    lidar = LidarSimlator()
+    # 只传递shapely对象给雷达仿真
+    lidar_obstacles = [obs.shape for obs in obstacles]
+    lidar_obs_list = []
+    for x, y, yaw in zip(path.x_list, path.y_list, path.yaw_list):
+        state = State([x, y, yaw])
+        obs = lidar.get_observation(state, lidar_obstacles)
+        lidar_obs_list.append(obs.tolist())
+
     data = {
         "path": path,
         "start": start,
@@ -87,6 +101,7 @@ def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", i
         "steer_list": steer_list,
         "speed_physical_list": speed_physical_list,
         "speed_relative_list": speed_relative_list,
+        "lidar_obs_list": lidar_obs_list,
     }
     # 保存pkl
     with open(save_path, "wb") as f:
@@ -106,6 +121,7 @@ def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", i
         "steer_list": list(steer_list),
         "speed_physical_list": list(speed_physical_list),
         "speed_relative_list": list(speed_relative_list),
+        "lidar_obs_list": lidar_obs_list,
     }
     json_path = os.path.join(save_dir, f"path_data_{index}.json")
     with open(json_path, "w") as f:
