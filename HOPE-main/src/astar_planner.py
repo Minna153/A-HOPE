@@ -43,25 +43,22 @@ def visualize_scene(start, goal, obstacles, path=None):
 
 from env.vehicle import KSModel, State
 
-def extract_steer_speed_from_path(path, initial_state, ks_model):
+def extract_steer_speed_from_path(path, initial_state, wheel_base, step_len):
     """
-    根据轨迹点序列，反推每一步的steer和speed（近似，假设每步为定长step）
+    根据轨迹点序列，反推每一步的steer和speed（纯几何，假设每步为定长step）
     """
     steer_list, speed_list = [], []
-    state = State(initial_state)
+    x0, y0, yaw0 = initial_state
     for x, y, yaw in zip(path.x_list[1:], path.y_list[1:], path.yaw_list[1:]):
-        dx = x - state.loc.x
-        dy = y - state.loc.y
+        dx = x - x0
+        dy = y - y0
         ds = np.hypot(dx, dy)
-        dtheta = yaw - state.heading
-        # 近似反解速度和转向角
-        speed = ds / ks_model.step_len if ks_model.step_len != 0 else ds
-        # 反解steer: tan(steer) = (yaw_new - yaw_old) * wheel_base / ds
-        steer = np.arctan2(dtheta * ks_model.wheel_base, ds) if ds != 0 else 0
+        dtheta = yaw - yaw0
+        speed = ds / step_len if step_len != 0 else ds
+        steer = np.arctan2(dtheta * wheel_base, ds) if ds != 0 else 0
         steer_list.append(steer)
         speed_list.append(speed)
-        # 用ks_model前进一步
-        state = ks_model.step(state, [steer, speed], step_time=1)
+        x0, y0, yaw0 = x, y, yaw
     return steer_list, speed_list
 
 def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", index=0):
@@ -72,9 +69,8 @@ def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", i
         os.makedirs(save_dir)
     save_path = os.path.join(save_dir, f"path_data_{index}.pkl")
     obs_coords = [np.array(obs.shape.coords) for obs in obstacles]
-    # 轨迹转为steer/speed
-    ks_model = KSModel(WHEEL_BASE, STEP_LENGTH, NUM_STEP, VALID_SPEED, VALID_STEER)
-    steer_list, speed_list = extract_steer_speed_from_path(path, start, ks_model)
+    # 轨迹转为steer/speed（纯几何反解）
+    steer_list, speed_list = extract_steer_speed_from_path(path, start, WHEEL_BASE, STEP_LENGTH)
     data = {
         "path": path,
         "start": start,
@@ -180,7 +176,7 @@ def generate_scene_and_plan(map_type="normal", map_level="Normal", save_dir="out
         ks_model = KSModel(WHEEL_BASE, STEP_LENGTH, NUM_STEP, VALID_SPEED, VALID_STEER)
         xy_resolution = 2.0
         yaw_resolution = np.deg2rad(15.0)
-        path = hybrid_a_star_planning(start, goal, ox, oy, xy_resolution, yaw_resolution, ks_model=ks_model)
+        path = hybrid_a_star_planning(start, goal, ox, oy, xy_resolution, yaw_resolution)
 
         # 打印障碍物信息
         print(f"障碍物数量: {len(obstacles)}")
