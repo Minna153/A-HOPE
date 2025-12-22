@@ -43,23 +43,27 @@ def visualize_scene(start, goal, obstacles, path=None):
 
 from env.vehicle import KSModel, State
 
-def extract_steer_speed_from_path(path, initial_state, wheel_base, step_len):
+def extract_steer_speed_from_path(path, initial_state, wheel_base, step_len, delta_t=1.0):
     """
-    根据轨迹点序列，反推每一步的steer和speed（纯几何，假设每步为定长step）
+    根据轨迹点序列，反推每一步的steer和两种速度：
+    - speed_physical: 真实物理速度（米/秒）
+    - speed_relative: 单位步长下的相对速度（无量纲）
     """
-    steer_list, speed_list = [], []
+    steer_list, speed_physical_list, speed_relative_list = [], [], []
     x0, y0, yaw0 = initial_state
     for x, y, yaw in zip(path.x_list[1:], path.y_list[1:], path.yaw_list[1:]):
         dx = x - x0
         dy = y - y0
         ds = np.hypot(dx, dy)
         dtheta = yaw - yaw0
-        speed = ds / step_len if step_len != 0 else ds
+        speed_physical = ds / delta_t if delta_t != 0 else ds
+        speed_relative = ds / step_len if step_len != 0 else ds
         steer = np.arctan2(dtheta * wheel_base, ds) if ds != 0 else 0
         steer_list.append(steer)
-        speed_list.append(speed)
+        speed_physical_list.append(speed_physical)
+        speed_relative_list.append(speed_relative)
         x0, y0, yaw0 = x, y, yaw
-    return steer_list, speed_list
+    return steer_list, speed_physical_list, speed_relative_list
 
 def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", index=0):
     """
@@ -70,7 +74,7 @@ def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", i
     save_path = os.path.join(save_dir, f"path_data_{index}.pkl")
     obs_coords = [np.array(obs.shape.coords) for obs in obstacles]
     # 轨迹转为steer/speed（纯几何反解）
-    steer_list, speed_list = extract_steer_speed_from_path(path, start, WHEEL_BASE, STEP_LENGTH)
+    steer_list, speed_physical_list, speed_relative_list = extract_steer_speed_from_path(path, start, WHEEL_BASE, STEP_LENGTH)
     data = {
         "path": path,
         "start": start,
@@ -81,11 +85,32 @@ def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", i
         "y_list": path.y_list,
         "yaw_list": path.yaw_list,
         "steer_list": steer_list,
-        "speed_list": speed_list,
+        "speed_physical_list": speed_physical_list,
+        "speed_relative_list": speed_relative_list,
     }
+    # 保存pkl
     with open(save_path, "wb") as f:
         pickle.dump(data, f)
     print(f"路径数据已保存到 {save_path}")
+
+    # 保存json
+    import json
+    json_data = {
+        "start": list(start),
+        "goal": list(goal),
+        "obstacles": [c.tolist() for c in obs_coords],
+        "map_level": map_level,
+        "x_list": list(path.x_list),
+        "y_list": list(path.y_list),
+        "yaw_list": list(path.yaw_list),
+        "steer_list": list(steer_list),
+        "speed_physical_list": list(speed_physical_list),
+        "speed_relative_list": list(speed_relative_list),
+    }
+    json_path = os.path.join(save_dir, f"path_data_{index}.json")
+    with open(json_path, "w") as f:
+        json.dump(json_data, f, indent=2)
+    print(f"路径数据已保存到 {json_path}")
 
 def save_scene_image(start, goal, obstacles, path, save_dir="output", index=0):
     """
