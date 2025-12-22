@@ -17,19 +17,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from utils.angle import rot_mat_2d
+from configs import WHEEL_BASE, WIDTH, FRONT_HANG, REAR_HANG, MAX_STEER, BUBBLE_DIST, BUBBLE_R, VRX, VRY
 
-WB = 3.0  # rear to front wheel
-W = 2.0  # width of car
-LF = 3.3  # distance from rear to vehicle front end
-LB = 1.0  # distance from rear to vehicle back end
-MAX_STEER = 0.6  # [rad] maximum steering angle
-
-BUBBLE_DIST = (LF - LB) / 2.0  # distance from rear to center of vehicle.
-BUBBLE_R = np.hypot((LF + LB) / 2.0, W / 2.0)  # bubble radius
-
-# vehicle rectangle vertices
-VRX = [LF, LF, -LB, -LB, LF]
-VRY = [W / 2, -W / 2, -W / 2, W / 2, W / 2]
+# 统一参数
+WB = WHEEL_BASE  # rear to front wheel
+W = WIDTH  # width of car
+LF = FRONT_HANG + WHEEL_BASE  # distance from rear to vehicle front end
+LB = REAR_HANG  # distance from rear to vehicle back end
 
 
 def check_car_collision(x_list, y_list, yaw_list, ox, oy, kd_tree):

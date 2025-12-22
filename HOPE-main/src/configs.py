@@ -9,12 +9,21 @@ device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cp
 SEED = 42
 
 #########################
+
 # vehicle
 WHEEL_BASE = 2.8  # wheelbase
 FRONT_HANG = 0.96  # front hang length
 REAR_HANG = 0.93  # rear hang length
 LENGTH = WHEEL_BASE+FRONT_HANG+REAR_HANG
 WIDTH = 1.94  # width
+# 统一car.py参数
+MAX_STEER = max(abs(-0.75), abs(0.75))  # [rad] maximum steering angle（与VALID_STEER一致，取绝对值最大）
+LF = FRONT_HANG + WHEEL_BASE  # distance from rear to vehicle front end
+LB = REAR_HANG  # distance from rear to vehicle back end
+BUBBLE_DIST = (LF - LB) / 2.0  # distance from rear to center of vehicle
+BUBBLE_R = np.hypot((LF + LB) / 2.0, WIDTH / 2.0)  # bubble radius
+VRX = [LF, LF, -LB, -LB, LF]
+VRY = [WIDTH / 2, -WIDTH / 2, -WIDTH / 2, WIDTH / 2, WIDTH / 2]
 
 from shapely.geometry import LinearRing
 VehicleBox = LinearRing([

@@ -8,6 +8,8 @@ from env.parking_map_dlp import ParkingMapDLP
 from env.vehicle import State
 from env.map_base import Area
 from env.astar_github.hybrid_a_star import hybrid_a_star_planning
+
+from configs import *
 import pickle
 
 # 添加 src 目录到 sys.path
@@ -39,15 +41,54 @@ def visualize_scene(start, goal, obstacles, path=None):
     plt.legend()
     plt.show()
 
-def save_path_data(path, save_dir="output"):
+from env.vehicle import KSModel, State
+
+def extract_steer_speed_from_path(path, initial_state, ks_model):
     """
-    保存路径数据到文件
+    根据轨迹点序列，反推每一步的steer和speed（近似，假设每步为定长step）
+    """
+    steer_list, speed_list = [], []
+    state = State(initial_state)
+    for x, y, yaw in zip(path.x_list[1:], path.y_list[1:], path.yaw_list[1:]):
+        dx = x - state.loc.x
+        dy = y - state.loc.y
+        ds = np.hypot(dx, dy)
+        dtheta = yaw - state.heading
+        # 近似反解速度和转向角
+        speed = ds / ks_model.step_len if ks_model.step_len != 0 else ds
+        # 反解steer: tan(steer) = (yaw_new - yaw_old) * wheel_base / ds
+        steer = np.arctan2(dtheta * ks_model.wheel_base, ds) if ds != 0 else 0
+        steer_list.append(steer)
+        speed_list.append(speed)
+        # 用ks_model前进一步
+        state = ks_model.step(state, [steer, speed], step_time=1)
+    return steer_list, speed_list
+
+def save_path_data(path, start, goal, obstacles, map_level, save_dir="output", index=0):
+    """
+    保存完整环境和轨迹数据到文件
     """
     if not os.path.exists(save_dir):
         os.makedirs(save_dir)
-    save_path = os.path.join(save_dir, "path_data.pkl")
+    save_path = os.path.join(save_dir, f"path_data_{index}.pkl")
+    obs_coords = [np.array(obs.shape.coords) for obs in obstacles]
+    # 轨迹转为steer/speed
+    ks_model = KSModel(WHEEL_BASE, STEP_LENGTH, NUM_STEP, VALID_SPEED, VALID_STEER)
+    steer_list, speed_list = extract_steer_speed_from_path(path, start, ks_model)
+    data = {
+        "path": path,
+        "start": start,
+        "goal": goal,
+        "obstacles": obs_coords,
+        "map_level": map_level,
+        "x_list": path.x_list,
+        "y_list": path.y_list,
+        "yaw_list": path.yaw_list,
+        "steer_list": steer_list,
+        "speed_list": speed_list,
+    }
     with open(save_path, "wb") as f:
-        pickle.dump(path, f)
+        pickle.dump(data, f)
     print(f"路径数据已保存到 {save_path}")
 
 def save_scene_image(start, goal, obstacles, path, save_dir="output", index=0):
@@ -79,8 +120,8 @@ def save_scene_image(start, goal, obstacles, path, save_dir="output", index=0):
             coords = np.array(vehicle_box.coords)
             plt.plot(coords[:, 0], coords[:, 1], "pink", linewidth=0.25)  # 修改为粉色边框
 
-        # 在终点绘制车辆方框（蓝色边框，线宽0.5）
-        goal_box = State([goal[0], goal[1], 0]).create_box()
+        # 在终点绘制车辆方框（蓝色边框，线宽0.5，使用真实朝向）
+        goal_box = State([goal[0], goal[1], goal[2]]).create_box()
         goal_coords = np.array(goal_box.coords)
         plt.plot(goal_coords[:, 0], goal_coords[:, 1], "b-", linewidth=0.5)
 
@@ -94,7 +135,13 @@ def generate_scene_and_plan(map_type="normal", map_level="Normal", save_dir="out
     """
     生成场景并调用混合 A* 算法进行路径规划，保存数据和图片
     """
+    import time
+    import random
+    run_id = int(time.time())
+    save_dir = os.path.join(save_dir, f"run_{run_id}")
     for i in range(num_scenes):
+        np.random.seed(i + run_id)
+        random.seed(i + run_id)
         # 初始化场景生成器
         if map_type == "normal":
             scene_generator = ParkingMapNormal(map_level=map_level)
@@ -112,36 +159,41 @@ def generate_scene_and_plan(map_type="normal", map_level="Normal", save_dir="out
         start = [start_state.loc.x, start_state.loc.y, start_state.heading]
         goal = [goal_state.loc.x, goal_state.loc.y, goal_state.heading]
         ox, oy = [], []
+        # 对每个障碍物多边形的每条边进行插值，生成更密集的障碍点
+        def interpolate_polygon_edges(coords, resolution=0.2):
+            n = len(coords)
+            for j in range(n - 1):
+                x0, y0 = coords[j]
+                x1, y1 = coords[j + 1]
+                dist = np.hypot(x1 - x0, y1 - y0)
+                num = max(int(dist // resolution), 1)
+                for k in range(num + 1):
+                    t = k / num
+                    ox.append(x0 + t * (x1 - x0))
+                    oy.append(y0 + t * (y1 - y0))
+
         for obs in obstacles:
             coords = np.array(obs.shape.coords)
-            ox.extend(coords[:, 0])
-            oy.extend(coords[:, 1])
+            interpolate_polygon_edges(coords, resolution=0.2)
 
-        # 调用混合 A* 算法
+        # 构造KSModel实例，传递给混合A*算法，实现动力学一致性
+        ks_model = KSModel(WHEEL_BASE, STEP_LENGTH, NUM_STEP, VALID_SPEED, VALID_STEER)
         xy_resolution = 2.0
         yaw_resolution = np.deg2rad(15.0)
-        path = hybrid_a_star_planning(start, goal, ox, oy, xy_resolution, yaw_resolution)
+        path = hybrid_a_star_planning(start, goal, ox, oy, xy_resolution, yaw_resolution, ks_model=ks_model)
 
         # 打印障碍物信息
         print(f"障碍物数量: {len(obstacles)}")
-        for i, obs in enumerate(obstacles):
+        for idx, obs in enumerate(obstacles):
             coords = np.array(obs.shape.coords)
-            print(f"障碍物 {i + 1}: {coords}")
+            print(f"障碍物 {idx + 1}: {coords}")
 
-        # 打印路径数据
-        print("路径数据:")
-        print(f"x_list: {path.x_list}")
-        print(f"y_list: {path.y_list}")
-        print(f"yaw_list: {path.yaw_list}")
-        print(f"direction_list: {path.direction_list}")
-        print(f"cost: {path.cost}")
-
-        # 保存路径数据
-        save_path_data(path, save_dir=save_dir)
+        # 保存路径和环境数据
+        save_path_data(path, start, goal, obstacles, map_level, save_dir=save_dir, index=i)
 
         # 保存场景图片
         save_scene_image(start, goal, obstacles, path, save_dir=save_dir, index=i)
 
 if __name__ == "__main__":
     # 生成100组场景并规划路径
-    generate_scene_and_plan(map_type="normal", map_level="Normal", save_dir="output", num_scenes=3)
+    generate_scene_and_plan(map_type="normal", map_level="Complex", save_dir="output", num_scenes=2)
