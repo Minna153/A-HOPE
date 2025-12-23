@@ -56,9 +56,12 @@ def extract_steer_speed_from_path(path, initial_state, wheel_base, step_len, del
         dy = y - y0
         ds = np.hypot(dx, dy)
         dtheta = yaw - yaw0
-        speed_physical = ds / delta_t if delta_t != 0 else ds
-        speed_relative = ds / step_len if step_len != 0 else ds
-        steer = np.arctan2(dtheta * wheel_base, ds) if ds != 0 else 0
+        # 判断前进/倒退：与当前yaw夹角小于90度为前进，否则为倒退
+        direction = 1.0 if np.cos(yaw0) * dx + np.sin(yaw0) * dy >= 0 else -1.0
+        ds_signed = ds * direction
+        speed_physical = ds_signed / delta_t if delta_t != 0 else ds_signed
+        speed_relative = ds_signed / step_len if step_len != 0 else ds_signed
+        steer = np.arctan2(dtheta * wheel_base, ds_signed) if ds_signed != 0 else 0
         steer_list.append(steer)
         speed_physical_list.append(speed_physical)
         speed_relative_list.append(speed_relative)
@@ -233,4 +236,4 @@ def generate_scene_and_plan(map_type="normal", map_level="Normal", save_dir="out
 
 if __name__ == "__main__":
     # 生成100组场景并规划路径
-    generate_scene_and_plan(map_type="normal", map_level="Complex", save_dir="output", num_scenes=5)
+    generate_scene_and_plan(map_type="normal", map_level="Normal", save_dir="output", num_scenes=100)
