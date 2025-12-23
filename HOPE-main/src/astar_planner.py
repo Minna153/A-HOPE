@@ -233,4 +233,4 @@ def generate_scene_and_plan(map_type="normal", map_level="Normal", save_dir="out
 
 if __name__ == "__main__":
     # 生成100组场景并规划路径
-    generate_scene_and_plan(map_type="normal", map_level="Complex", save_dir="output", num_scenes=2)
+    generate_scene_and_plan(map_type="normal", map_level="Complex", save_dir="output", num_scenes=5)
