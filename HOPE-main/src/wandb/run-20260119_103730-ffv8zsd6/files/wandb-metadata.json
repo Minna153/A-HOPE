@@ -1,0 +1,46 @@
+{
+  "os": "Linux-6.8.0-90-generic-x86_64-with-glibc2.17",
+  "python": "CPython 3.8.20",
+  "startedAt": "2026-01-19T10:37:30.276009Z",
+  "args": [
+    "--n_workers",
+    "16",
+    "--project_name",
+    "HOPE_AutoParking"
+  ],
+  "program": "train/train_HOPE_ppo.py",
+  "codePath": "HOPE-main/src/train/train_HOPE_ppo.py",
+  "codePathLocal": "train/train_HOPE_ppo.py",
+  "git": {
+    "remote": "git@github.com:wtlyis/autoparking.git",
+    "commit": "dd7af58765d96183b691cc0640527de09c74795f"
+  },
+  "email": "2050660@tongji.edu.cn",
+  "root": "/opt/data/autoparking/HOPE-main/src",
+  "host": "step-lab",
+  "executable": "/home/step/miniconda3/envs/hope_v2/bin/python",
+  "cpu_count": 80,
+  "cpu_count_logical": 80,
+  "gpu": "NVIDIA RTX A4000",
+  "gpu_count": 1,
+  "disk": {
+    "/": {
+      "total": "82843230208",
+      "used": "61374103552"
+    }
+  },
+  "memory": {
+    "total": "63225741312"
+  },
+  "gpu_nvidia": [
+    {
+      "name": "NVIDIA RTX A4000",
+      "memoryTotal": "17171480576",
+      "cudaCores": 6144,
+      "architecture": "Ampere",
+      "uuid": "GPU-eb80ec30-f501-c637-e588-33df2b954a7b"
+    }
+  ],
+  "cudaVersion": "13.0",
+  "writerId": "mpnw3245yz34peaa0sljh5xz6euww83k"
+}

@@ -1,7 +1,7 @@
 
 from shapely.geometry import LinearRing, Point, MultiPoint, Polygon
 
-from env.vehicle import State
+from env.astar_github.car import State
 from env.map_base import Area
 from configs import *
 DEBUG = False

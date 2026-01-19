@@ -4,6 +4,7 @@ from shapely.geometry import LineString, Point
 from scipy.ndimage.filters import minimum_filter1d
 
 from configs import *
+from env.astar_github.car import move, pi_2_pi
 
 class ActionMask():
     def __init__(self, VehicleBox=VehicleBox, n_iter=10) -> None:
@@ -84,32 +85,30 @@ class ActionMask():
     def init_vehicle_box(self,):
         VehicleBox = self.vehicle_box_base
         vehicle_boxes = []
-        x,y,theta = 0,0,0
-        actions = np.array(self.action_space)
-        radius = 1/(np.tan(actions[:,0])/WHEEL_BASE)
-        car_coords = np.array(VehicleBox.coords)[:4] # (4,2)
-        car_coords_x = car_coords[:,0].reshape(1,-1)
-        car_coords_y = car_coords[:,1].reshape(1,-1) # (1,4)
-        Ox = x-radius*np.sin(theta)
-        Oy = y+radius*np.cos(theta)
-        delta_phi = 0.5*actions[:,1]/10/radius # (42)
-        ptheta = theta
-        px, py = x,y
+        actions = np.array(self.action_space) # (N, 2) [steer, speed]
+        
+        px = np.zeros(len(actions))
+        py = np.zeros(len(actions))
+        ptheta = np.zeros(len(actions))
 
         for _ in range(self.n_iter):
-            ptheta = ptheta + delta_phi # (42)
-            px = Ox + radius*np.sin(ptheta) # (42)
-            py = Oy - radius*np.cos(ptheta) # (42)
+            # Use car.py move logic for consistency
+            for i in range(len(actions)):
+                dist = actions[i, 1] / self.n_iter
+                steer = actions[i, 0]
+                px[i], py[i], ptheta[i] = move(px[i], py[i], ptheta[i], dist, steer)
+            
+            # Generate boxes for each action branch
+            boxes = []
+            for i in range(len(actions)):
+                c, s = np.cos(ptheta[i]), np.sin(ptheta[i])
+                rot = np.array([[c, -s], [s, c]])
+                car_coords = np.array(VehicleBox.coords)[:4] 
+                trans_coords = (car_coords @ rot.T) + np.array([px[i], py[i]])
+                boxes.append(trans_coords)
+            vehicle_boxes.append(np.array(boxes))
 
-            # coords transform
-            cos_theta = np.cos(ptheta).reshape(-1,1) # (42)
-            sin_theta = np.sin(ptheta).reshape(-1,1)
-            vehicle_coords_x = cos_theta*car_coords_x - sin_theta*car_coords_y + px.reshape(-1,1) # (42,4)
-            vehicle_coords_y = sin_theta*car_coords_x + cos_theta*car_coords_y + py.reshape(-1,1) # (42,4)
-            vehicle_coords = np.concatenate((np.expand_dims(vehicle_coords_x, axis=-1), np.expand_dims(vehicle_coords_y, axis=-1)), axis=-1) # (42,4,2)
-            vehicle_boxes.append(vehicle_coords)
-        
-        return np.array(vehicle_boxes).transpose(1,0,2,3)
+        return np.array(vehicle_boxes).transpose(1, 0, 2, 3) # (N, n_iter, 4, 2)
 
     def precompute(self,):
         """

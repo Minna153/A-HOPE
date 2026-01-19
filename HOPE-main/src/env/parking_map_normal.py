@@ -9,7 +9,7 @@ from numpy.random import randn, random
 from typing import List
 from shapely.geometry import LinearRing
 
-from env.vehicle import State
+from env.astar_github.car import State
 from env.map_base import *
 from configs import *
 

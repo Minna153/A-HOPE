@@ -6,7 +6,8 @@ import numpy as np
 from shapely.geometry import LineString, Point
 from shapely.affinity import affine_transform
 
-from env.vehicle import State,VehicleBox
+from env.astar_github.car import State
+from configs import VehicleBox
 
 ORIGIN = Point((0,0))
 
