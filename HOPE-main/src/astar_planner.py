@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 from shapely.geometry import LinearRing
 from env.parking_map_normal import ParkingMapNormal
 from env.parking_map_dlp import ParkingMapDLP
-from env.vehicle import State
+from env.astar_github.car import State
 from env.map_base import Area
 from env.astar_github.hybrid_a_star import hybrid_a_star_planning
 
@@ -40,8 +40,6 @@ def visualize_scene(start, goal, obstacles, path=None):
 
     plt.legend()
     plt.show()
-
-from env.vehicle import KSModel, State
 
 def extract_steer_speed_from_path(path, initial_state, wheel_base, step_len, delta_t=1.0):
     """
@@ -217,9 +215,8 @@ def generate_scene_and_plan(map_type="normal", map_level="Normal", save_dir="out
             interpolate_polygon_edges(coords, resolution=0.2)
 
         # 构造KSModel实例，传递给混合A*算法，实现动力学一致性
-        ks_model = KSModel(WHEEL_BASE, STEP_LENGTH, NUM_STEP, VALID_SPEED, VALID_STEER)
-        xy_resolution = 2.0
-        yaw_resolution = np.deg2rad(15.0)
+        xy_resolution = 0.5
+        yaw_resolution = np.deg2rad(10.0)
         path = hybrid_a_star_planning(start, goal, ox, oy, xy_resolution, yaw_resolution)
 
         # 打印障碍物信息

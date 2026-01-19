@@ -104,9 +104,9 @@ WIN_H = 500
 LIDAR_RANGE = 10.0
 LIDAR_NUM = 120
 FPS = 100
-TOLERANT_TIME = 200
+TOLERANT_TIME = 500
 USE_LIDAR = True
-USE_IMG = True
+USE_IMG = False
 USE_ACTION_MASK = True
 MAX_DIST_TO_DEST = 20
 K = 12 # the render scale
@@ -148,44 +148,39 @@ ATTENTION_CONFIG = {
 USE_ATTENTION = True
 
 ACTOR_CONFIGS = {
-    'n_modal':2+int(USE_IMG)+int(USE_ACTION_MASK),
-    'lidar_shape':LIDAR_NUM,
-    'target_shape':5,
-    'action_mask_shape':N_DISCRETE_ACTION if USE_ACTION_MASK else None,
-    'img_shape':(3,64,64) if USE_IMG else None,
-    'output_size':2,
-    'embed_size':128,
-    'hidden_size':256,
-    'n_hidden_layers':3,
-    'n_embed_layers':2,
-    'img_conv_layers':C_CONV,
-    'img_linear_layers':SIZE_FC,
-    'k_img_conv':3,
-    'orthogonal_init':True,
-    'use_tanh_output':True,
-    'use_tanh_activate':True,
+    'n_modal': 2 + int(USE_ACTION_MASK),
+    'lidar_shape': LIDAR_NUM,
+    'target_shape': 5,
+    'action_mask_shape': N_DISCRETE_ACTION if USE_ACTION_MASK else None,
+    'img_shape': None,
+    'output_size': 2,
+    'embed_size': 128,
+    'hidden_size': 256,
+    'n_hidden_layers': 3,
+    'n_embed_layers': 2,
+    'orthogonal_init': True,
+    'use_tanh_output': True,
+    'use_tanh_activate': True,
     'attention_configs': ATTENTION_CONFIG if USE_ATTENTION else None,
 }
 
 CRITIC_CONFIGS = {
-    'n_modal':2+int(USE_IMG)+int(USE_ACTION_MASK),
-    'lidar_shape':LIDAR_NUM,
-    'target_shape':5,
-    'action_mask_shape':N_DISCRETE_ACTION if USE_ACTION_MASK else None,
-    'img_shape':(3,64,64) if USE_IMG else None,
-    'output_size':1,
-    'embed_size':128,
-    'hidden_size':256,
-    'n_hidden_layers':3,
-    'n_embed_layers':2,
-    'img_conv_layers':C_CONV,
-    'img_linear_layers':SIZE_FC,
-    'k_img_conv':3,
-    'orthogonal_init':True,
-    'use_tanh_output':False,
-    'use_tanh_activate':True,
+    'n_modal': 2 + int(USE_ACTION_MASK),
+    'lidar_shape': LIDAR_NUM,
+    'target_shape': 5,
+    'action_mask_shape': N_DISCRETE_ACTION if USE_ACTION_MASK else None,
+    'img_shape': None,
+    'output_size': 1,
+    'embed_size': 128,
+    'hidden_size': 256,
+    'n_hidden_layers': 3,
+    'n_embed_layers': 2,
+    'orthogonal_init': True,
+    'use_tanh_output': False,
+    'use_tanh_activate': True,
     'attention_configs': ATTENTION_CONFIG if USE_ATTENTION else None,
 }
+
 
 REWARD_RATIO = 0.1
 from typing import OrderedDict

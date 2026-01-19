@@ -1,0 +1,23 @@
+{
+  "os": "Linux-6.8.0-90-generic-x86_64-with-glibc2.17",
+  "python": "CPython 3.8.20",
+  "startedAt": "2026-01-19T10:34:11.323094Z",
+  "args": [
+    "--n_workers",
+    "8",
+    "--project_name",
+    "HOPE_AutoParking"
+  ],
+  "program": "train/train_HOPE_ppo.py",
+  "codePath": "HOPE-main/src/train/train_HOPE_ppo.py",
+  "codePathLocal": "train/train_HOPE_ppo.py",
+  "git": {
+    "remote": "git@github.com:wtlyis/autoparking.git",
+    "commit": "dd7af58765d96183b691cc0640527de09c74795f"
+  },
+  "email": "2050660@tongji.edu.cn",
+  "root": "/opt/data/autoparking/HOPE-main/src",
+  "host": "step-lab",
+  "executable": "/home/step/miniconda3/envs/hope_v2/bin/python",
+  "writerId": "qqdqgymklpczknef00ivwy1zjtmi0u4h"
+}

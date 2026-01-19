@@ -1,0 +1,22 @@
+Traceback (most recent call last):
+  File "train/train_HOPE_ppo.py", line 337, in <module>
+    main()
+  File "train/train_HOPE_ppo.py", line 239, in main
+    envs = ParallelEnvs(args.n_workers, expert_dir)
+  File "train/train_HOPE_ppo.py", line 123, in __init__
+    p.start()
+  File "/home/step/miniconda3/envs/hope_v2/lib/python3.8/multiprocessing/process.py", line 121, in start
+    self._popen = self._Popen(self)
+  File "/home/step/miniconda3/envs/hope_v2/lib/python3.8/multiprocessing/context.py", line 224, in _Popen
+    return _default_context.get_context().Process._Popen(process_obj)
+  File "/home/step/miniconda3/envs/hope_v2/lib/python3.8/multiprocessing/context.py", line 284, in _Popen
+    return Popen(process_obj)
+  File "/home/step/miniconda3/envs/hope_v2/lib/python3.8/multiprocessing/popen_spawn_posix.py", line 32, in __init__
+    super().__init__(process_obj)
+  File "/home/step/miniconda3/envs/hope_v2/lib/python3.8/multiprocessing/popen_fork.py", line 19, in __init__
+    self._launch(process_obj)
+  File "/home/step/miniconda3/envs/hope_v2/lib/python3.8/multiprocessing/popen_spawn_posix.py", line 47, in _launch
+    reduction.dump(process_obj, fp)
+  File "/home/step/miniconda3/envs/hope_v2/lib/python3.8/multiprocessing/reduction.py", line 60, in dump
+    ForkingPickler(file, protocol).dump(obj)
+TypeError: cannot pickle 'weakref' object

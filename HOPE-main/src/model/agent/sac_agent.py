@@ -11,6 +11,7 @@ from model.network import *
 from model.replay_memory import ReplayMemory
 from model.state_norm import StateNorm
 from model.action_mask import ActionMask
+from env.astar_github.car import Car
 
 class SACCriticAdapter(nn.Module):
     def __init__(self, configs: dict, action_dim:int=2):
@@ -50,6 +51,10 @@ class SACConfig(ConfigBase):
         self.action_dim = 2
         self.target_entropy = -self.action_dim
 
+        # Guidance / Imitation parameters
+        self.use_guidance = True
+        self.guidance_coef = 0.5  # Weight for imitation loss
+
         # tricks
         self.learn_temperature = True
         self.state_norm = True
@@ -60,66 +65,55 @@ class SACConfig(ConfigBase):
 
 
 class SACAgent(AgentBase):
+    """
+    SAC (Soft Actor-Critic) Agent for autonomous parking.
+    Simplified to use Lidar and Geometric features.
+    """
     def __init__(
         self, configs: dict, discrete: bool = False, verbose: bool = False,
         save_params: bool = False, load_params: bool = False
     ) -> None:
-
         super().__init__(SACConfig, configs, verbose, save_params, load_params)
         self.discrete = discrete
         self.action_filter = ActionMask()
+        self.car = Car() # Baseline vehicle from car.py
 
-        # debug
+        # Metrics for debugging
         self.actor_loss_list = []
         self.critic_loss_list = []
 
-        # the networks
         self._init_network()
+        self.memory = ReplayMemory(self.configs.memory_size, ["log_prob", "next_obs", "expert_action"])
 
-        # As a on-policy RL algorithm, PPO does not have memory, the self.memory represents
-        # the buffer
-        self.memory = ReplayMemory(self.configs.memory_size, ["log_prob","next_obs"])
-
-        # tricks
         if self.configs.state_norm:
             self.state_normalize = StateNorm(self.configs.observation_shape)
 
-        
     def _init_network(self):
-        '''
-        Initialize 1.the network, 2.the optimizer, 3.the checklist.
-        '''
-
-        ## actor net
+        """Initializes actor, double critics, and temperature parameter."""
+        # Actor
         self.actor_net = MultiObsEmbedding(self.configs.actor_layers).to(self.device)
-        self.log_std = \
-            nn.Parameter(
-                -torch.zeros(1, self.configs.action_dim), requires_grad=False
-            ).to(self.device)
-        self.log_std.requires_grad = True
-        self.actor_optimizer = \
-            torch.optim.Adam(
-                [{'params':self.actor_net.parameters()}, {'params': self.log_std}], 
-                self.configs.lr_actor, 
-            )
+        self.log_std = nn.Parameter(
+            torch.zeros(1, self.configs.action_dim, device=self.device)
+        )
+        self.actor_optimizer = torch.optim.Adam(
+            [{'params': self.actor_net.parameters()}, {'params': self.log_std}],
+            lr=self.configs.lr_actor
+        )
 
-        ## critic net
+        # Critics
         self.critic_net1 = SACCriticAdapter(self.configs.critic_layers).to(self.device)
         self.critic_target_net1 = deepcopy(self.critic_net1)
-        self.critic_optimizer1 = torch.optim.Adam(self.critic_net1.parameters(), self.configs.lr_critic)
+        self.critic_optimizer1 = torch.optim.Adam(self.critic_net1.parameters(), lr=self.configs.lr_critic)
 
         self.critic_net2 = SACCriticAdapter(self.configs.critic_layers).to(self.device)
         self.critic_target_net2 = deepcopy(self.critic_net2)
-        self.critic_optimizer2 = torch.optim.Adam(self.critic_net2.parameters(), self.configs.lr_critic)
+        self.critic_optimizer2 = torch.optim.Adam(self.critic_net2.parameters(), lr=self.configs.lr_critic)
 
-        ## alpha
-        self.log_alpha = torch.tensor(np.log(self.configs.initial_temperature)).to(self.device)
-        self.log_alpha.requires_grad = True
-        self.log_alpha_optimizer = torch.optim.Adam([self.log_alpha], self.configs.lr_alpha)
+        # Alpha (Temperature)
+        self.log_alpha = torch.tensor(np.log(self.configs.initial_temperature), requires_grad=True, device=self.device)
+        self.log_alpha_optimizer = torch.optim.Adam([self.log_alpha], lr=self.configs.lr_alpha)
 
-        
-        # save and load
-        self.check_list = [ # (name, item, save_state_dict)
+        self.check_list = [
             ("configs", self.configs, 0),
             ("actor_net", self.actor_net, 1),
             ("actor_optimizer", self.actor_optimizer, 1),
@@ -134,89 +128,66 @@ class SACAgent(AgentBase):
             ("log_std", self.log_std, 0)
         ]
 
-    def _actor_forward(self, obs) -> torch.distributions.Distribution:
+    def _get_policy_distribution(self, obs: dict) -> Normal:
+        """Computes the action distribution for a given observation."""
         observation = deepcopy(obs)
         if self.configs.state_norm:
             observation = self.state_normalize.state_norm(observation)
         observation = self.obs2tensor(observation)
         
+        policy_output = self.actor_net(observation)
+        mean = torch.clamp(policy_output, -1, 1)
+        std = torch.exp(self.log_std.expand_as(mean))
+        return Normal(mean, std)
+
+    def choose_action(self, obs: dict):
+        """Chooses an action based on the policy."""
         with torch.no_grad():
-            policy_dist = self.actor_net(observation)
-            if len(policy_dist.shape) > 1 and policy_dist.shape[0] > 1:
-                raise NotImplementedError
-            mean =  torch.clamp(policy_dist,-1,1)  
-            log_std = self.log_std.expand_as(mean)  # To make 'log_std' have the same dimension as 'mean'
-            std = torch.exp(log_std)
-            dist = Normal(mean, std)
-            
-        return dist
-    
-    def _post_process_action(self, action_dist:torch.distributions.Distribution , action_mask=None):
+            dist = self._get_policy_distribution(obs)
+            action_mask = obs.get('action_mask')
+            action, log_prob = self._process_sampled_action(dist, action_mask)
+        return action, log_prob
+
+    def _process_sampled_action(self, dist, action_mask=None):
+        """Samples an action and processes it."""
         if action_mask is not None:
-            mean, std = action_dist.mean, action_dist.stddev
-            action = self.action_filter.choose_action(mean, std, action_mask)
-            action = torch.FloatTensor(action).to(self.device)
+            mean, std = dist.mean, dist.stddev
+            action_np = self.action_filter.choose_action(mean, std, action_mask)
+            action = torch.FloatTensor(action_np).to(self.device)
         else:
-            action = action_dist.sample()
+            action = dist.sample()
 
-        if not self.discrete and self.configs.dist_type == "gaussian":
-                action = torch.clamp(action, -1, 1)
-        log_prob = action_dist.log_prob(action)
-        action = action.detach().cpu().numpy().flatten()
-        log_prob = log_prob.detach().cpu().numpy().flatten()
-        return action, log_prob
-
-    def choose_action(self, obs):
-
-        dist = self._actor_forward(obs)
-        action_mask = obs['action_mask']
-        action, other_info = self._post_process_action(dist, action_mask)
-
-        return action, other_info
-
-    def get_action(self, obs: np.ndarray):
-        '''Take action based on one observation. 
-
-        Args:
-            observation(np.ndarray): np.ndarray with the same shape of self.state_dim.
-
-        Returns:
-            action: If self.discrete, the action is an (int) index. 
-                If the action space is continuous, the action is an (np.ndarray).
-            log_prob(np.ndarray): the log probability of taken action.
-        '''
-        dist = self._actor_forward(obs)
-        action, log_prob = self._post_process_action(dist)
-                
-        return action, log_prob
-
-    def get_log_prob(self, obs: np.ndarray, action: np.ndarray):
-        '''get the log probability for given action based on current policy
-
-        Args:
-            observation(np.ndarray): np.ndarray with the same shape of self.state_dim.
-
-        Returns:
-            log_prob(np.ndarray): the log probability of taken action.
-        '''
-        dist = self._actor_forward(obs)
-        
-        action = torch.FloatTensor(action).to(self.device)
+        action = torch.clamp(action, -1, 1)
         log_prob = dist.log_prob(action)
-        log_prob = log_prob.detach().cpu().numpy().flatten()
-        return log_prob
+        return action.detach().cpu().numpy().flatten(), log_prob.detach().cpu().numpy().flatten()
+
+    def get_action(self, obs: dict):
+        """Standard interface for getting an action."""
+        return self.choose_action(obs)
+
+    def get_log_prob(self, obs: dict, action: np.ndarray):
+        """Computes log probability for a specific action."""
+        dist = self._get_policy_distribution(obs)
+        action_tensor = torch.FloatTensor(action).to(self.device)
+        log_prob = dist.log_prob(action_tensor)
+        return log_prob.detach().cpu().numpy().flatten()
+
+    def step(self, distance, steer):
+        """Physical update using car.py baseline."""
+        return self.car.step(distance, steer)
 
     def push_memory(self, observations):
-        '''
+        """
+        Stores experience in the buffer.
         Args:
-            observations(tuple): (obs, action, reward, done, log_prob, next_obs)
-        '''
-        obs, action, reward, done, log_prob, next_obs = deepcopy(observations)
+            observations(tuple): (obs, action, reward, done, log_prob, next_obs, expert_action)
+        """
+        obs, action, reward, done, log_prob, next_obs, expert_action = deepcopy(observations)
         if self.configs.state_norm:
             obs = self.state_normalize.state_norm(obs)
-            next_obs = self.state_normalize.state_norm(next_obs,update=True)
-        observations = (obs, action, reward, done, log_prob, next_obs)
-        self.memory.push(observations)
+            next_obs = self.state_normalize.state_norm(next_obs, update=True)
+        stored_obs = (obs, action, reward, done, log_prob, next_obs, expert_action)
+        self.memory.push(stored_obs)
 
     def _reward_norm(self, reward):
         return (reward - reward.mean()) / (reward.std() + 1e-8)
@@ -261,18 +232,20 @@ class SACAgent(AgentBase):
         return action_batch, log_prob
 
     def update(self):
+        """Updates the SAC agent's parameters using guidance if available."""
         for _ in range(self.configs.mini_epoch):
             batches = self.memory.sample(self.configs.batch_size)
             state_batch = self.obs2tensor(batches["state"])
-            action_batch = torch.FloatTensor(batches["action"]).to(self.device)
+            action_batch = torch.FloatTensor(batches["action"]).to(self.device).reshape(-1, 2)
+            expert_action_batch = torch.FloatTensor(np.array(batches["expert_action"])).to(self.device).reshape(-1, 2)
+            
             rewards = torch.FloatTensor(np.array(batches["reward"])).unsqueeze(1)
-            reward_batch = self._reward_norm(rewards) \
-                if self.configs.reward_norm else rewards
+            reward_batch = self._reward_norm(rewards) if self.configs.reward_norm else rewards
             reward_batch = reward_batch.to(self.device)
             done_batch = torch.FloatTensor(batches["done"]).to(self.device).unsqueeze(1)
             next_state_batch = self.obs2tensor(batches["next_obs"])
             
-            # soft Q loss
+            # --- Soft Q-learning ---
             with torch.no_grad():
                 next_action_batch, next_log_prob = self._get_action_and_log_prob(next_state_batch)
                 next_log_prob = next_log_prob.sum(-1, keepdim=True)
@@ -287,7 +260,7 @@ class SACAgent(AgentBase):
             q1_loss = F.mse_loss(current_q1, q_target.detach())
             q2_loss = F.mse_loss(current_q2, q_target.detach())
 
-            # update the critic networks
+            # Update Critics
             self.critic_optimizer1.zero_grad()
             q1_loss.backward()
             self.critic_optimizer1.step()
@@ -295,100 +268,97 @@ class SACAgent(AgentBase):
             q2_loss.backward()
             self.critic_optimizer2.step()
 
-            # freeze critic network
-            for params in self.critic_net1.parameters():
-                params.requires_grad = False
-            for params in self.critic_net2.parameters():
-                params.requires_grad = False
+            # --- Policy Update ---
+            for params in self.critic_net1.parameters(): params.requires_grad = False
+            for params in self.critic_net2.parameters(): params.requires_grad = False
 
-            # policy loss
-            action_, log_prob = self._get_action_and_log_prob(state_batch)
+            policy_output = self.actor_net(state_batch)
+            sampled_action, log_prob = self._get_action_and_log_prob_from_output(policy_output)
             log_prob = log_prob.sum(-1, keepdim=True)
-            q1_value = self.critic_net1(state_batch, action_)
-            q2_value = self.critic_net2(state_batch, action_)
-            actor_loss = (self.alpha.detach() * log_prob - torch.min(q1_value, q2_value)).mean()
+            
+            q1_value = self.critic_net1(state_batch, sampled_action)
+            q2_value = self.critic_net2(state_batch, sampled_action)
+            
+            sac_loss = (self.alpha.detach() * log_prob - torch.min(q1_value, q2_value)).mean()
+            
+            # Guidance Loss for SAC
+            mask = ~torch.isnan(expert_action_batch).any(dim=1)
+            guidance_loss = torch.tensor(0.0).to(self.device)
+            if mask.any() and self.configs.use_guidance:
+                guidance_loss = F.mse_loss(policy_output[mask], expert_action_batch[mask])
+            
+            total_actor_loss = sac_loss + self.configs.guidance_coef * guidance_loss
 
-            # update the actor network
             self.actor_optimizer.zero_grad()
-            actor_loss.backward()
+            total_actor_loss.backward()
             self.actor_optimizer.step()
 
-            # unfreeze critic network
-            for params in self.critic_net1.parameters():
-                params.requires_grad = True
-            for params in self.critic_net2.parameters():
-                params.requires_grad = True
+            for params in self.critic_net1.parameters(): params.requires_grad = True
+            for params in self.critic_net2.parameters(): params.requires_grad = True
 
-            # optimize alpha
+            # --- Temperature Update ---
             if self.configs.learn_temperature:
                 alpha_loss = (self.alpha * (-log_prob - self.configs.target_entropy).detach()).mean()
                 self.log_alpha_optimizer.zero_grad()
                 alpha_loss.backward()
                 self.log_alpha_optimizer.step()
 
-            # soft update target networks
+            # Soft Update
             self._soft_update(self.critic_target_net1, self.critic_net1)
             self._soft_update(self.critic_target_net2, self.critic_net2)
 
+        return total_actor_loss.item(), q1_loss.item()
 
-        # for debug
-        a = actor_loss.detach().cpu().numpy()
-        b = q1_loss.item()
-        return a, b
+    def _get_action_and_log_prob_from_output(self, policy_output):
+        mean = torch.clamp(policy_output, -1, 1)
+        std = torch.exp(self.log_std.expand_as(mean))
+        dist = Normal(mean, std)
+        action = dist.rsample()
+        action = torch.clamp(action, -1, 1)
+        log_prob = dist.log_prob(action)
+        return action, log_prob
 
-    def save(self, path: str = None, params_only: bool = None) -> None:
-        """Store the model structure and corresponding parameters to a file.
-        """
-        if params_only is not None:
-            self.save_params = params_only
-        if self.save_params and len(self.check_list) > 0:
-            checkpoint = dict()
-            for name, item, save_state_dict in self.check_list:
-                checkpoint[name] = item.state_dict() if save_state_dict else item
-            # for PPO extra save
-            if self.configs.dist_type == "gaussian":
-                checkpoint['log'] = self.log_std
-            checkpoint['state_norm'] = self.state_normalize # (self.state_mean, self.state_std, self.S, self.n_state)
-            checkpoint['optimizer'] = (self.actor_optimizer, self.critic_optimizer1, self.critic_optimizer2)
-            torch.save(checkpoint, path)
-        else:
-            torch.save(self, path)
-        
-        if self.verbose:
-            print("Save current model to %s" % path)
+    def _get_action_and_log_prob(self, state_dict):
+        """Helper to get action and its log prob for SAC update (reparameterization trick)."""
+        policy_output = self.actor_net(state_dict)
+        mean = torch.clamp(policy_output, -1, 1)
+        std = torch.exp(self.log_std.expand_as(mean))
+        dist = Normal(mean, std)
+        action = dist.rsample()  # Reparameterization
+        action = torch.clamp(action, -1, 1)
+        log_prob = dist.log_prob(action)
+        return action, log_prob
 
-    def load(self, path: str = None, params_only: bool = None) -> None:
-        """Load the model structure and corresponding parameters from a file.
-        """
-        if params_only is not None:
-            self.load_params = params_only
-        if self.load_params and len(self.check_list) > 0:
-            checkpoint = torch.load(path, map_location=self.device)
-            for name, item, save_state_dict in self.check_list:
-                if save_state_dict:
-                    item.load_state_dict(checkpoint[name])
-                else:
-                    item = checkpoint[name]
+    def save(self, path: str):
+        """Saves agent state."""
+        checkpoint = {
+            "actor_net": self.actor_net.state_dict(),
+            "critic_net1": self.critic_net1.state_dict(),
+            "critic_net2": self.critic_net2.state_dict(),
+            "actor_optimizer": self.actor_optimizer.state_dict(),
+            "critic_optimizer1": self.critic_optimizer1.state_dict(),
+            "critic_optimizer2": self.critic_optimizer2.state_dict(),
+            "log_alpha": self.log_alpha,
+            "log_std": self.log_std,
+            "configs": self.configs,
+            "state_normalize": self.state_normalize if self.configs.state_norm else None
+        }
+        torch.save(checkpoint, path)
 
-            self.log_std.data.copy_(checkpoint['log']) 
-            
-            self.state_normalize = checkpoint['state_norm'] 
-            if 'optimizer' in checkpoint.keys():
-                self.actor_optimizer, self.critic_optimizer1, self.critic_optimizer2 = checkpoint['optimizer']
-        else:
-            torch.load(self, path)
-        
-            path =f"{path}/{name}_{id}.pth"
-            state_dict = torch.load(path, map_location=self.device)
-            object.load_state_dict(state_dict)
+    def load(self, path: str):
+        """Loads agent state."""
+        checkpoint = torch.load(path, map_location=self.device)
+        self.actor_net.load_state_dict(checkpoint["actor_net"])
+        self.critic_net1.load_state_dict(checkpoint["critic_net1"])
+        self.critic_net2.load_state_dict(checkpoint["critic_net2"])
+        self.actor_optimizer.load_state_dict(checkpoint["actor_optimizer"])
+        self.critic_optimizer1.load_state_dict(checkpoint["critic_optimizer1"])
+        self.critic_optimizer2.load_state_dict(checkpoint["critic_optimizer2"])
+        self.log_alpha.data.copy_(checkpoint["log_alpha"].data)
+        self.log_std.data.copy_(checkpoint["log_std"].data)
+        if self.configs.state_norm:
+            self.state_normalize = checkpoint["state_normalize"]
 
-        if self.verbose:
-            print("Load the model from %s" % path)
-
-    def load_img_encoder(self, path: str = None, require_grad: bool = False) -> None:
-        self.actor_net.load_img_encoder(path, self.device, require_grad)
-        self.critic_net1.load_img_encoder(path, self.device, require_grad)
-        self.critic_target_net1 = deepcopy(self.critic_net1).to(self.device)
-        self.critic_net2.load_img_encoder(path, self.device, require_grad)
-        self.critic_target_net2 = deepcopy(self.critic_net2).to(self.device)
-        print('Load pretrained image encoder from path: %s'%path)
+    def load_img_encoder(self, *args, **kwargs):
+        """Deprecated: No longer uses image encoder."""
+        print("Warning: load_img_encoder is deprecated and does nothing.")

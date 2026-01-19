@@ -15,7 +15,7 @@ from model.agent.sac_agent import SACAgent as SAC
 from model.agent.parking_agent import ParkingAgent, RsPlanner
 from env.car_parking_base import CarParking
 from env.env_wrapper import CarParkingWrapper
-from env.vehicle import VALID_SPEED
+from configs import VALID_SPEED
 from evaluation.eval_utils import eval
 from configs import *
 

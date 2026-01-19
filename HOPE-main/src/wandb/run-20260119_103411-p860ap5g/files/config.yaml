@@ -1,0 +1,46 @@
+_wandb:
+    value:
+        cli_version: 0.24.0
+        e:
+            qqdqgymklpczknef00ivwy1zjtmi0u4h:
+                args:
+                    - --n_workers
+                    - "8"
+                    - --project_name
+                    - HOPE_AutoParking
+                codePath: HOPE-main/src/train/train_HOPE_ppo.py
+                codePathLocal: train/train_HOPE_ppo.py
+                email: 2050660@tongji.edu.cn
+                executable: /home/step/miniconda3/envs/hope_v2/bin/python
+                git:
+                    commit: dd7af58765d96183b691cc0640527de09c74795f
+                    remote: git@github.com:wtlyis/autoparking.git
+                host: step-lab
+                os: Linux-6.8.0-90-generic-x86_64-with-glibc2.17
+                program: train/train_HOPE_ppo.py
+                python: CPython 3.8.20
+                root: /opt/data/autoparking/HOPE-main/src
+                startedAt: "2026-01-19T10:34:11.323094Z"
+                writerId: qqdqgymklpczknef00ivwy1zjtmi0u4h
+        m: []
+        python_version: 3.8.20
+        t:
+            "1":
+                - 1
+            "2":
+                - 1
+            "3":
+                - 13
+                - 16
+            "4": 3.8.20
+            "5": 0.24.0
+            "12": 0.24.0
+            "13": linux-x86_64
+agent_ckpt:
+    value: null
+n_workers:
+    value: 8
+project_name:
+    value: HOPE_AutoParking
+train_steps:
+    value: 10000000

@@ -9,7 +9,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from tqdm import trange
 
-from env.vehicle import Status
+from env.astar_github.car import Status
 from env.map_level import get_map_level
 from configs import *
 
@@ -52,8 +52,6 @@ def eval(env, agent, episode=2000, log_path='', multi_level=False, post_proc_act
             path_length += np.linalg.norm(np.array(last_xy)-np.array((env.vehicle.state.loc.x, env.vehicle.state.loc.y)))
             last_xy = (env.vehicle.state.loc.x, env.vehicle.state.loc.y)
             
-            if info['path_to_dest'] is not None:
-                agent.set_planner_path(info['path_to_dest'])
             if done:
                 if info['status']==Status.ARRIVED:
                     succ_record.append(1)

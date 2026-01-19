@@ -4,7 +4,7 @@ import numpy as np
 from gym import Wrapper
 
 from env.car_parking_base import CarParking
-from env.vehicle import Status
+from env.astar_github.car import Status
 from configs import REWARD_WEIGHT, REWARD_RATIO
 
 def reward_shaping(*args):
@@ -50,8 +50,10 @@ def action_rescale(action:np.ndarray, action_space, raw_action_range=(-1,1), exp
     return action
 
 def observation_rescale(obs):
-    if obs['img'] is not None:
-        obs['img'] = obs['img'].transpose((2,0,1))
+    """
+    Rescales observations.
+    Image rescaling is removed as BEV is no longer used.
+    """
     return obs
 
 
@@ -80,7 +82,7 @@ class CarParkingWrapper(Wrapper):
         done = False if status==Status.CONTINUE else True
         return obs, reward, done, info
 
-    def reset(self, *args):
-        obs = self.env.reset(*args)
+    def reset(self, **kwargs):
+        obs = self.env.reset(**kwargs)
         return self.obs_func(obs)
 

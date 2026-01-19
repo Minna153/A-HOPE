@@ -358,7 +358,7 @@ def generate_local_course(lengths, modes, max_curvature, step_size):
 
     origin_x, origin_y, origin_yaw = 0.0, 0.0, 0.0
 
-    xs, ys, yaws, directions = [], [], [], []
+    xs, ys, yaws, directions, steers = [], [], [], [], []
     for (interp_dists, mode, length) in zip(interpolate_dists_list, modes,
                                             lengths):
 
@@ -370,11 +370,12 @@ def generate_local_course(lengths, modes, max_curvature, step_size):
             ys.append(y)
             yaws.append(yaw)
             directions.append(direction)
+            steers.append(mode)
         origin_x = xs[-1]
         origin_y = ys[-1]
         origin_yaw = yaws[-1]
 
-    return xs, ys, yaws, directions
+    return xs, ys, yaws, directions, steers
 
 
 def interpolate(dist, length, mode, max_curvature, origin_x, origin_y,
@@ -407,7 +408,7 @@ def calc_paths(sx, sy, syaw, gx, gy, gyaw, maxc, step_size):
 
     paths = generate_path(q0, q1, maxc, step_size)
     for path in paths:
-        xs, ys, yaws, directions = generate_local_course(path.lengths,
+        xs, ys, yaws, directions, steers = generate_local_course(path.lengths,
                                                          path.ctypes, maxc,
                                                          step_size)
 
@@ -418,6 +419,7 @@ def calc_paths(sx, sy, syaw, gx, gy, gyaw, maxc, step_size):
                   (ix, iy) in zip(xs, ys)]
         path.yaw = [pi_2_pi(yaw + q0[2]) for yaw in yaws]
         path.directions = directions
+        path.steers = steers
         path.lengths = [length / maxc for length in path.lengths]
         path.L = path.L / maxc
 

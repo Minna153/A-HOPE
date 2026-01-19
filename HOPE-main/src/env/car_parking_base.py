@@ -26,7 +26,7 @@ except ImportError:
         "pygame is not installed, run `pip install pygame`"
     )
 
-from env.vehicle import *
+from env.astar_github.car import Status, State, Vehicle
 from env.map_base import *
 from env.lidar_simulator import LidarSimlator
 from env.parking_map_normal import ParkingMapNormal

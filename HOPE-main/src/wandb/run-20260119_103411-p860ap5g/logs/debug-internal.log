@@ -1,0 +1,11 @@
+{"time":"2026-01-19T10:34:11.670382839Z","level":"INFO","msg":"stream: starting","core version":"0.24.0"}
+{"time":"2026-01-19T10:34:13.082295382Z","level":"INFO","msg":"stream: created new stream","id":"p860ap5g"}
+{"time":"2026-01-19T10:34:13.082419181Z","level":"INFO","msg":"handler: started","stream_id":"p860ap5g"}
+{"time":"2026-01-19T10:34:13.082690252Z","level":"INFO","msg":"stream: started","id":"p860ap5g"}
+{"time":"2026-01-19T10:34:13.082920318Z","level":"INFO","msg":"writer: started","stream_id":"p860ap5g"}
+{"time":"2026-01-19T10:34:13.082992999Z","level":"INFO","msg":"sender: started","stream_id":"p860ap5g"}
+{"time":"2026-01-19T10:34:13.831505451Z","level":"INFO","msg":"stream: closing","id":"p860ap5g"}
+{"time":"2026-01-19T10:34:15.46458972Z","level":"INFO","msg":"fileTransfer: Close: file transfer manager closed"}
+{"time":"2026-01-19T10:34:16.018481422Z","level":"INFO","msg":"handler: closed","stream_id":"p860ap5g"}
+{"time":"2026-01-19T10:34:16.01868553Z","level":"INFO","msg":"sender: closed","stream_id":"p860ap5g"}
+{"time":"2026-01-19T10:34:16.018778005Z","level":"INFO","msg":"stream: closed","id":"p860ap5g"}

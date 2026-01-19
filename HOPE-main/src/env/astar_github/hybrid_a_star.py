@@ -24,7 +24,7 @@ YAW_GRID_RESOLUTION = np.deg2rad(15.0)  # [rad]
 MOTION_RESOLUTION = 0.1  # [m] path interpolate resolution
 N_STEER = 20  # number of steer command
 
-SB_COST = 100.0  # switch back penalty cost
+SB_COST = 10.0  # switch back penalty cost
 BACK_COST = 5.0  # backward penalty cost
 STEER_CHANGE_COST = 5.0  # steer angle change penalty cost
 STEER_COST = 1.0  # steer angle change penalty cost
@@ -37,7 +37,7 @@ class Node:
 
     def __init__(self, x_ind, y_ind, yaw_ind, direction,
                  x_list, y_list, yaw_list, directions,
-                 steer=0.0, parent_index=None, cost=None):
+                 steer=0.0, parent_index=None, cost=None, steer_list=None):
         self.x_index = x_ind
         self.y_index = y_ind
         self.yaw_index = yaw_ind
@@ -49,16 +49,18 @@ class Node:
         self.steer = steer
         self.parent_index = parent_index
         self.cost = cost
+        self.steer_list = steer_list if steer_list is not None else [steer] * len(x_list)
 
 
 class Path:
 
-    def __init__(self, x_list, y_list, yaw_list, direction_list, cost):
+    def __init__(self, x_list, y_list, yaw_list, direction_list, cost, steer_list=None):
         self.x_list = x_list
         self.y_list = y_list
         self.yaw_list = yaw_list
         self.direction_list = direction_list
         self.cost = cost
+        self.steer_list = steer_list if steer_list is not None else [0.0] * len(x_list)
 
 
 class Config:
@@ -186,21 +188,34 @@ def update_node_with_analytic_expansion(current, goal,
     if path:
         if show_animation:
             plt.plot(path.x, path.y)
-        f_x = path.x[1:]
-        f_y = path.y[1:]
-        f_yaw = path.yaw[1:]
+        f_x = path.x[:]
+        f_y = path.y[:]
+        f_yaw = path.yaw[:]
 
         f_cost = current.cost + calc_rs_path_cost(path)
         f_parent_index = calc_index(current, c)
 
         fd = []
-        for d in path.directions[1:]:
+        for d in path.directions[:]:
             fd.append(d >= 0)
+
+        # Calculate steer list for the analytic path using RS modes
+        f_steer_list = []
+        for mode in path.steers[:]:
+            if mode == "S":
+                steer = 0.0
+            elif mode == "L":
+                steer = MAX_STEER
+            elif mode == "R":
+                steer = -MAX_STEER
+            else:
+                steer = 0.0
+            f_steer_list.append(steer)
 
         f_steer = 0.0
         f_path = Node(current.x_index, current.y_index, current.yaw_index,
                       current.direction, f_x, f_y, f_yaw, fd,
-                      cost=f_cost, parent_index=f_parent_index, steer=f_steer)
+                      cost=f_cost, parent_index=f_parent_index, steer=f_steer, steer_list=f_steer_list)
         return True, f_path
 
     return False, None
@@ -335,6 +350,10 @@ def get_final_path(closed, goal_node):
         list(reversed(goal_node.x_list)), list(reversed(goal_node.y_list)), \
         list(reversed(goal_node.yaw_list))
     direction = list(reversed(goal_node.directions))
+    # Collect steer values
+    # In __init__, we ensure steer_list is populated
+    steer = list(reversed(goal_node.steer_list))
+    
     nid = goal_node.parent_index
     final_cost = goal_node.cost
 
@@ -344,6 +363,7 @@ def get_final_path(closed, goal_node):
         reversed_y.extend(list(reversed(n.y_list)))
         reversed_yaw.extend(list(reversed(n.yaw_list)))
         direction.extend(list(reversed(n.directions)))
+        steer.extend(list(reversed(n.steer_list)))
 
         nid = n.parent_index
 
@@ -351,11 +371,12 @@ def get_final_path(closed, goal_node):
     reversed_y = list(reversed(reversed_y))
     reversed_yaw = list(reversed(reversed_yaw))
     direction = list(reversed(direction))
+    steer = list(reversed(steer))
 
     # adjust first direction
     direction[0] = direction[1]
 
-    path = Path(reversed_x, reversed_y, reversed_yaw, direction, final_cost)
+    path = Path(reversed_x, reversed_y, reversed_yaw, direction, final_cost, steer)
 
     return path
 
