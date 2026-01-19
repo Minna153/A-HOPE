@@ -22,7 +22,7 @@ from car import move, check_car_collision, MAX_STEER, WB, plot_car, BUBBLE_R
 XY_GRID_RESOLUTION = 2.0  # [m]
 YAW_GRID_RESOLUTION = np.deg2rad(15.0)  # [rad]
 MOTION_RESOLUTION = 0.1  # [m] path interpolate resolution
-N_STEER = 20  # number of steer command
+N_STEER = 30  # number of steer command
 
 SB_COST = 100.0  # switch back penalty cost
 BACK_COST = 5.0  # backward penalty cost
@@ -104,7 +104,7 @@ def get_neighbors(current, config, ox, oy, kd_tree):
 def calc_next_node(current, steer, direction, config, ox, oy, kd_tree):
     x, y, yaw = current.x_list[-1], current.y_list[-1], current.yaw_list[-1]
 
-    arc_l = XY_GRID_RESOLUTION * 1.5
+    arc_l = XY_GRID_RESOLUTION * 1.0
     x_list, y_list, yaw_list, direction_list = [], [], [], []
     for _ in np.arange(0, arc_l, MOTION_RESOLUTION):
         x, y, yaw = move(x, y, yaw, MOTION_RESOLUTION * direction, steer)
